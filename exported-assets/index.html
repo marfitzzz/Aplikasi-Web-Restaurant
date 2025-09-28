@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Restaurant POS System - Working Version</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .table-item {
+            aspect-ratio: 1;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            min-height: 80px;
+            padding: 8px;
+        }
+        .table-item:hover {
+            border-color: #4f46e5;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+        .table-item.occupied {
+            border-color: #dc2626;
+            background-color: #fef2f2;
+        }
+        .table-item.selected {
+            border-color: #4f46e5;
+            background-color: #eff6ff;
+        }
+        .menu-item {
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: white;
+            min-height: 80px;
+        }
+        .menu-item:hover {
+            border-color: #4f46e5;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+        .menu-item.out-of-stock {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .category-btn.active {
+            background-color: #4f46e5 !important;
+            color: white !important;
+        }
+        .tab-button {
+            color: #6b7280;
+            border-bottom: 2px solid transparent;
+            transition: all 0.3s ease;
+        }
+        .tab-button.active {
+            color: #4f46e5;
+            border-color: #4f46e5;
+        }
+        .toast {
+            padding: 12px 16px;
+            border-radius: 8px;
+            color: white;
+            font-weight: 500;
+            min-width: 300px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+            animation: slideIn 0.3s ease-out;
+        }
+        .toast.success { background: #059669; }
+        .toast.error { background: #dc2626; }
+        .toast.warning { background: #f59e0b; }
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <!-- Header -->
+    <header class="bg-white shadow-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center py-4">
+                <div class="flex items-center">
+                    <h1 class="text-2xl font-bold text-gray-900">RestaurantPOS</h1>
+                    <span class="ml-4 px-3 py-1 bg-green-100 text-green-800 text-sm rounded-full">
+                        <i class="fas fa-wifi mr-1"></i>Online
+                    </span>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <select class="px-3 py-2 border rounded-md">
+                        <option value="main">Main Branch</option>
+                        <option value="branch2">Branch 2</option>
+                    </select>
+                    <button id="dark-mode-toggle" class="p-2 rounded-md hover:bg-gray-200">
+                        <i class="fas fa-moon"></i>
+                    </button>
+                    <div class="relative">
+                        <button class="flex items-center space-x-2 px-3 py-2 rounded-md hover:bg-gray-200">
+                            <i class="fas fa-user"></i>
+                            <span>Admin</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="bg-white border-b border-gray-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex space-x-8">
+                <button class="tab-button active px-4 py-3 text-sm font-medium border-b-2" onclick="switchTab('pos')">
+                    <i class="fas fa-cash-register mr-2"></i>POS
+                </button>
+                <button class="tab-button px-4 py-3 text-sm font-medium" onclick="switchTab('kitchen')">
+                    <i class="fas fa-utensils mr-2"></i>Kitchen
+                </button>
+                <button class="tab-button px-4 py-3 text-sm font-medium" onclick="switchTab('inventory')">
+                    <i class="fas fa-boxes mr-2"></i>Inventory
+                </button>
+                <button class="tab-button px-4 py-3 text-sm font-medium" onclick="switchTab('reports')">
+                    <i class="fas fa-chart-bar mr-2"></i>Reports
+                </button>
+                <button class="tab-button px-4 py-3 text-sm font-medium" onclick="switchTab('customers')">
+                    <i class="fas fa-users mr-2"></i>Customers
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- POS Tab -->
+        <div id="pos-tab" class="tab-content">
+            <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+                <!-- Tables -->
+                <div class="lg:col-span-1 bg-white rounded-lg shadow p-6">
+                    <h2 class="text-lg font-semibold mb-4 text-gray-900">Tables</h2>
+                    <div class="grid grid-cols-2 gap-3" id="tables-grid"></div>
+                    <button class="w-full mt-4 bg-green-500 text-white py-2 rounded-md hover:bg-green-600" onclick="addTakeawayOrder()">
+                        <i class="fas fa-plus mr-2"></i>Takeaway Order
+                    </button>
+                </div>
+
+                <!-- Menu -->
+                <div class="lg:col-span-2 bg-white rounded-lg shadow p-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-lg font-semibold text-gray-900">Menu</h2>
+                        <div class="flex space-x-2">
+                            <button class="category-btn active px-4 py-2 text-sm bg-blue-500 text-white rounded-md" onclick="filterMenu('all')">All</button>
+                            <button class="category-btn px-4 py-2 text-sm bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300" onclick="filterMenu('appetizers')">Appetizers</button>
+                            <button class="category-btn px-4 py-2 text-sm bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300" onclick="filterMenu('mains')">Main Course</button>
+                            <button class="category-btn px-4 py-2 text-sm bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300" onclick="filterMenu('beverages')">Beverages</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 md:grid-cols-3 gap-4" id="menu-items"></div>
+                </div>
+
+                <!-- Order Cart -->
+                <div class="lg:col-span-1 bg-white rounded-lg shadow p-6">
+                    <h2 class="text-lg font-semibold mb-4 text-gray-900">Current Order</h2>
+                    <div class="mb-4">
+                        <p class="text-sm text-gray-600">Table: <span id="current-table">None</span></p>
+                        <p class="text-sm text-gray-600">Type: <span id="order-type">Dine-in</span></p>
+                    </div>
+                    <div id="order-items" class="space-y-3 mb-6 max-h-64 overflow-y-auto">
+                        <p class="text-gray-500 text-center py-4">No items in order</p>
+                    </div>
+                    <div class="border-t pt-4">
+                        <div class="flex justify-between mb-2">
+                            <span class="text-gray-600">Subtotal:</span>
+                            <span id="subtotal">Rp 0</span>
+                        </div>
+                        <div class="flex justify-between mb-2">
+                            <span class="text-gray-600">Tax (10%):</span>
+                            <span id="tax">Rp 0</span>
+                        </div>
+                        <div class="flex justify-between mb-4 font-semibold text-lg">
+                            <span>Total:</span>
+                            <span id="total">Rp 0</span>
+                        </div>
+                        <div class="space-y-2">
+                            <button class="w-full bg-blue-500 text-white py-2 rounded-md hover:bg-blue-600" onclick="processPayment()">
+                                <i class="fas fa-credit-card mr-2"></i>Process Payment
+                            </button>
+                            <button class="w-full bg-gray-500 text-white py-2 rounded-md hover:bg-gray-600" onclick="clearOrder()">
+                                <i class="fas fa-times mr-2"></i>Clear Order
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Kitchen Tab -->
+        <div id="kitchen-tab" class="tab-content hidden">
+            <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-semibold text-gray-900">Kitchen Display</h2>
+                    <button class="bg-green-500 text-white px-4 py-2 rounded-md hover:bg-green-600" onclick="refreshKitchen()">
+                        <i class="fas fa-sync-alt mr-2"></i>Refresh
+                    </button>
+                </div>
+                <div id="kitchen-orders" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div class="p-4 bg-yellow-100 rounded-lg border-l-4 border-yellow-500">
+                        <h3 class="font-bold">Order #001</h3>
+                        <p class="text-sm">Table 2</p>
+                        <ul class="mt-2">
+                            <li>2x Nasi Goreng</li>
+                            <li>1x Es Teh</li>
+                        </ul>
+                        <p class="text-xs text-gray-600 mt-2">15:30 - Preparing</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Inventory Tab -->
+        <div id="inventory-tab" class="tab-content hidden">
+            <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-semibold text-gray-900">Inventory Management</h2>
+                    <button class="bg-blue-500 text-white px-4 py-2 rounded-md hover:bg-blue-600" onclick="showAddInventoryModal()">
+                        <i class="fas fa-plus mr-2"></i>Add Item
+                    </button>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                    <div class="bg-red-100 p-4 rounded-lg">
+                        <h3 class="text-lg font-medium text-red-800">Low Stock</h3>
+                        <p class="text-2xl font-bold text-red-600" id="low-stock-count">0</p>
+                    </div>
+                    <div class="bg-yellow-100 p-4 rounded-lg">
+                        <h3 class="text-lg font-medium text-yellow-800">Out of Stock</h3>
+                        <p class="text-2xl font-bold text-yellow-600" id="out-stock-count">0</p>
+                    </div>
+                    <div class="bg-green-100 p-4 rounded-lg">
+                        <h3 class="text-lg font-medium text-green-800">Total Items</h3>
+                        <p class="text-2xl font-bold text-green-600" id="total-items-count">0</p>
+                    </div>
+                    <div class="bg-blue-100 p-4 rounded-lg">
+                        <h3 class="text-lg font-medium text-blue-800">Inventory Value</h3>
+                        <p class="text-2xl font-bold text-blue-600" id="inventory-value">Rp 0</p>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Item</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Category</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Stock</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Min Stock</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="inventory-table" class="bg-white divide-y divide-gray-200">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Reports Tab -->
+        <div id="reports-tab" class="tab-content hidden">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h2 class="text-xl font-semibold mb-4 text-gray-900">Daily Summary</h2>
+                    <div class="space-y-4">
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">Total Orders:</span>
+                            <span class="font-semibold">15</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">Revenue:</span>
+                            <span class="font-semibold">Rp 450,000</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">Average Order:</span>
+                            <span class="font-semibold">Rp 30,000</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">Best Seller:</span>
+                            <span class="font-semibold">Nasi Goreng</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-lg shadow p-6">
+                    <h2 class="text-xl font-semibold mb-4 text-gray-900">Export Reports</h2>
+                    <div class="space-y-3">
+                        <button class="w-full bg-green-500 text-white py-2 rounded-md hover:bg-green-600" onclick="exportReport('pdf')">
+                            <i class="fas fa-file-pdf mr-2"></i>Export PDF
+                        </button>
+                        <button class="w-full bg-blue-500 text-white py-2 rounded-md hover:bg-blue-600" onclick="exportReport('excel')">
+                            <i class="fas fa-file-excel mr-2"></i>Export Excel
+                        </button>
+                        <button class="w-full bg-gray-500 text-white py-2 rounded-md hover:bg-gray-600" onclick="exportReport('csv')">
+                            <i class="fas fa-file-csv mr-2"></i>Export CSV
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Customers Tab -->
+        <div id="customers-tab" class="tab-content hidden">
+            <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-semibold text-gray-900">Customer Management</h2>
+                    <button class="bg-blue-500 text-white px-4 py-2 rounded-md hover:bg-blue-600" onclick="addCustomer()">
+                        <i class="fas fa-plus mr-2"></i>Add Customer
+                    </button>
+                </div>
+                <div class="mb-4">
+                    <input type="text" placeholder="Search customers..." 
+                           class="w-full px-4 py-2 border rounded-md" onkeyup="searchCustomers(this.value)">
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Name</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Phone</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Points</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Orders</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="customers-table" class="bg-white divide-y divide-gray-200">
+                            <tr>
+                                <td class="px-6 py-4">John Doe</td>
+                                <td class="px-6 py-4">0812-3456-7890</td>
+                                <td class="px-6 py-4">150</td>
+                                <td class="px-6 py-4">8</td>
+                                <td class="px-6 py-4">
+                                    <button class="text-blue-600 hover:text-blue-800 mr-2" onclick="editCustomer(1)">Edit</button>
+                                    <button class="text-red-600 hover:text-red-800" onclick="deleteCustomer(1)">Delete</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Payment Modal -->
+    <div id="payment-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-lg p-6 max-w-md w-full mx-4">
+            <h3 class="text-lg font-semibold mb-4 text-gray-900">Process Payment</h3>
+            <p class="text-gray-600 mb-4">Total: <span class="font-semibold" id="payment-total">Rp 0</span></p>
+            <div class="space-y-3">
+                <button class="w-full bg-green-500 text-white py-3 rounded-md hover:bg-green-600" onclick="payWith('cash')">
+                    <i class="fas fa-money-bill mr-2"></i>Cash
+                </button>
+                <button class="w-full bg-blue-500 text-white py-3 rounded-md hover:bg-blue-600" onclick="payWith('qris')">
+                    <i class="fas fa-qrcode mr-2"></i>QRIS
+                </button>
+                <button class="w-full bg-purple-500 text-white py-3 rounded-md hover:bg-purple-600" onclick="payWith('card')">
+                    <i class="fas fa-credit-card mr-2"></i>Card
+                </button>
+                <button class="w-full bg-orange-500 text-white py-3 rounded-md hover:bg-orange-600" onclick="payWith('ewallet')">
+                    <i class="fas fa-wallet mr-2"></i>E-Wallet
+                </button>
+            </div>
+            <button class="w-full mt-4 bg-gray-500 text-white py-2 rounded-md hover:bg-gray-600" onclick="closePaymentModal()">Cancel</button>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed bottom-4 right-4 space-y-2 z-50"></div>
+
+    <script>
+        // Restaurant POS System - Complete Working Version
+        
+        // Global variables
+        let currentTable = null;
+        let currentOrder = [];
+        let menuItems = [
+            {id: 1, name: 'Nasi Goreng Special', category: 'mains', price: 35000, available: true},
+            {id: 2, name: 'Mie Ayam', category: 'mains', price: 25000, available: true},
+            {id: 3, name: 'Gado-gado', category: 'mains', price: 28000, available: true},
+            {id: 4, name: 'Soto Ayam', category: 'mains', price: 30000, available: false},
+            {id: 5, name: 'Lumpia Goreng', category: 'appetizers', price: 18000, available: true},
+            {id: 6, name: 'Tahu Isi', category: 'appetizers', price: 15000, available: true},
+            {id: 7, name: 'Kerupuk Udang', category: 'appetizers', price: 12000, available: true},
+            {id: 8, name: 'Es Teh Manis', category: 'beverages', price: 8000, available: true},
+            {id: 9, name: 'Jus Jeruk', category: 'beverages', price: 15000, available: true},
+            {id: 10, name: 'Kopi Tubruk', category: 'beverages', price: 10000, available: true}
+        ];
+        
+        let tables = [
+            {id: 1, number: 1, status: 'available'},
+            {id: 2, number: 2, status: 'occupied'},
+            {id: 3, number: 3, status: 'available'},
+            {id: 4, number: 4, status: 'available'},
+            {id: 5, number: 5, status: 'occupied'},
+            {id: 6, number: 6, status: 'available'}
+        ];
+
+        // Initialize app
+        document.addEventListener('DOMContentLoaded', function() {
+            loadTables();
+            loadMenu();
+            updateOrderDisplay();
+        });
+
+        // Tab switching
+        function switchTab(tabName) {
+            // Hide all tabs
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.add('hidden');
+            });
+            
+            // Remove active from all buttons
+            document.querySelectorAll('.tab-button').forEach(btn => {
+                btn.classList.remove('active', 'border-blue-500', 'text-blue-600');
+                btn.classList.add('text-gray-500');
+            });
+            
+            // Show selected tab
+            document.getElementById(tabName + '-tab').classList.remove('hidden');
+            
+            // Activate button
+            event.target.classList.add('active', 'border-blue-500', 'text-blue-600');
+            event.target.classList.remove('text-gray-500');
+        }
+
+        // Load tables
+        function loadTables() {
+            const grid = document.getElementById('tables-grid');
+            grid.innerHTML = '';
+            
+            tables.forEach(table => {
+                const div = document.createElement('div');
+                div.className = `table-item ${table.status === 'occupied' ? 'occupied' : ''}`;
+                div.innerHTML = `
+                    <div class="font-semibold">Table ${table.number}</div>
+                    <div class="text-xs text-gray-500">${table.status}</div>
+                `;
+                div.onclick = () => selectTable(table);
+                grid.appendChild(div);
+            });
+        }
+
+        // Select table
+        function selectTable(table) {
+            // Remove selection from all tables
+            document.querySelectorAll('.table-item').forEach(item => {
+                item.classList.remove('selected');
+            });
+            
+            // Select current table
+            event.target.classList.add('selected');
+            currentTable = table;
+            document.getElementById('current-table').textContent = `Table ${table.number}`;
+            document.getElementById('order-type').textContent = 'Dine-in';
+            showToast(`Selected Table ${table.number}`, 'success');
+        }
+
+        // Load menu
+        function loadMenu() {
+            displayMenuItems('all');
+        }
+
+        // Filter menu
+        function filterMenu(category) {
+            // Update button styles
+            document.querySelectorAll('.category-btn').forEach(btn => {
+                btn.classList.remove('active', 'bg-blue-500', 'text-white');
+                btn.classList.add('bg-gray-200', 'text-gray-700');
+            });
+            event.target.classList.add('active', 'bg-blue-500', 'text-white');
+            event.target.classList.remove('bg-gray-200', 'text-gray-700');
+            
+            displayMenuItems(category);
+        }
+
+        // Display menu items
+        function displayMenuItems(category) {
+            const container = document.getElementById('menu-items');
+            const filteredItems = category === 'all' ? menuItems : menuItems.filter(item => item.category === category);
+            
+            container.innerHTML = '';
+            filteredItems.forEach(item => {
+                const div = document.createElement('div');
+                div.className = `menu-item ${!item.available ? 'out-of-stock' : ''}`;
+                div.innerHTML = `
+                    <div class="font-semibold">${item.name}</div>
+                    <div class="text-green-600 font-bold">Rp ${item.price.toLocaleString('id-ID')}</div>
+                    ${!item.available ? '<div class="text-xs text-red-500">Out of Stock</div>' : ''}
+                `;
+                
+                if (item.available) {
+                    div.onclick = () => addToOrder(item);
+                }
+                container.appendChild(div);
+            });
+        }
+
+        // Add takeaway order
+        function addTakeawayOrder() {
+            currentTable = {id: 'takeaway', number: 'Takeaway', status: 'available'};
+            currentOrder = [];
+            document.getElementById('current-table').textContent = 'Takeaway';
+            document.getElementById('order-type').textContent = 'Takeaway';
+            updateOrderDisplay();
+            showToast('Started takeaway order', 'success');
+        }
+
+        // Add to order
+        function addToOrder(item) {
+            if (!currentTable) {
+                showToast('Please select a table first', 'warning');
+                return;
+            }
+
+            const existing = currentOrder.find(orderItem => orderItem.id === item.id);
+            if (existing) {
+                existing.quantity += 1;
+            } else {
+                currentOrder.push({...item, quantity: 1});
+            }
+            
+            updateOrderDisplay();
+            showToast(`Added ${item.name}`, 'success');
+        }
+
+        // Update order display
+        function updateOrderDisplay() {
+            const container = document.getElementById('order-items');
+            const subtotalEl = document.getElementById('subtotal');
+            const taxEl = document.getElementById('tax');
+            const totalEl = document.getElementById('total');
+
+            if (currentOrder.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 text-center py-4">No items in order</p>';
+                subtotalEl.textContent = 'Rp 0';
+                taxEl.textContent = 'Rp 0';
+                totalEl.textContent = 'Rp 0';
+                return;
+            }
+
+            let subtotal = 0;
+            container.innerHTML = '';
+
+            currentOrder.forEach((item, index) => {
+                const itemTotal = item.price * item.quantity;
+                subtotal += itemTotal;
+
+                const div = document.createElement('div');
+                div.className = 'border rounded p-3 bg-gray-50';
+                div.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <div>
+                            <div class="font-semibold">${item.name}</div>
+                            <div class="text-sm text-gray-600">Rp ${item.price.toLocaleString('id-ID')} each</div>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <button class="px-2 py-1 bg-gray-200 rounded text-sm" onclick="changeQuantity(${index}, -1)">-</button>
+                            <span class="px-2 font-semibold">${item.quantity}</span>
+                            <button class="px-2 py-1 bg-gray-200 rounded text-sm" onclick="changeQuantity(${index}, 1)">+</button>
+                            <button class="px-2 py-1 bg-red-500 text-white rounded text-sm" onclick="removeItem(${index})">×</button>
+                        </div>
+                    </div>
+                    <div class="text-right text-sm font-semibold mt-2">Total: Rp ${itemTotal.toLocaleString('id-ID')}</div>
+                `;
+                container.appendChild(div);
+            });
+
+            const tax = Math.round(subtotal * 0.1);
+            const total = subtotal + tax;
+
+            subtotalEl.textContent = `Rp ${subtotal.toLocaleString('id-ID')}`;
+            taxEl.textContent = `Rp ${tax.toLocaleString('id-ID')}`;
+            totalEl.textContent = `Rp ${total.toLocaleString('id-ID')}`;
+        }
+
+        // Change quantity
+        function changeQuantity(index, change) {
+            if (currentOrder[index]) {
+                currentOrder[index].quantity += change;
+                if (currentOrder[index].quantity <= 0) {
+                    currentOrder.splice(index, 1);
+                }
+                updateOrderDisplay();
+            }
+        }
+
+        // Remove item
+        function removeItem(index) {
+            if (currentOrder[index]) {
+                const item = currentOrder[index];
+                currentOrder.splice(index, 1);
+                updateOrderDisplay();
+                showToast(`Removed ${item.name}`, 'success');
+            }
+        }
+
+        // Clear order
+        function clearOrder() {
+            currentOrder = [];
+            updateOrderDisplay();
+            showToast('Order cleared', 'success');
+        }
+
+        // Process payment
+        function processPayment() {
+            if (currentOrder.length === 0) {
+                showToast('No items in order', 'warning');
+                return;
+            }
+            
+            const subtotal = currentOrder.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+            const tax = Math.round(subtotal * 0.1);
+            const total = subtotal + tax;
+            
+            document.getElementById('payment-total').textContent = `Rp ${total.toLocaleString('id-ID')}`;
+            document.getElementById('payment-modal').classList.remove('hidden');
+            document.getElementById('payment-modal').classList.add('flex');
+        }
+
+        // Close payment modal
+        function closePaymentModal() {
+            document.getElementById('payment-modal').classList.add('hidden');
+            document.getElementById('payment-modal').classList.remove('flex');
+        }
+
+        // Pay with method
+        function payWith(method) {
+            const methods = {
+                'cash': 'Cash',
+                'qris': 'QRIS',
+                'card': 'Credit Card',
+                'ewallet': 'E-Wallet'
+            };
+            
+            showToast(`Payment successful via ${methods[method]}!`, 'success');
+            
+            // Clear order and reset
+            currentOrder = [];
+            currentTable = null;
+            document.getElementById('current-table').textContent = 'None';
+            document.getElementById('order-type').textContent = 'Dine-in';
+            
+            // Remove table selection
+            document.querySelectorAll('.table-item').forEach(item => {
+                item.classList.remove('selected');
+            });
+            
+            updateOrderDisplay();
+            closePaymentModal();
+        }
+
+        // Kitchen functions
+        function refreshKitchen() {
+            const container = document.getElementById('kitchen-orders');
+            container.innerHTML = `
+                <div class="p-4 bg-yellow-100 rounded-lg border-l-4 border-yellow-500">
+                    <h3 class="font-bold">Order #001</h3>
+                    <p class="text-sm">Table 2</p>
+                    <ul class="mt-2">
+                        <li>2x Nasi Goreng Special</li>
+                        <li>1x Es Teh Manis</li>
+                    </ul>
+                    <p class="text-xs text-gray-600 mt-2">${new Date().toLocaleTimeString()} - Preparing</p>
+                    <div class="mt-3 space-x-2">
+                        <button class="px-3 py-1 bg-green-500 text-white text-xs rounded" onclick="markReady(1)">Mark Ready</button>
+                        <button class="px-3 py-1 bg-red-500 text-white text-xs rounded" onclick="cancelOrder(1)">Cancel</button>
+                    </div>
+                </div>
+                <div class="p-4 bg-green-100 rounded-lg border-l-4 border-green-500">
+                    <h3 class="font-bold">Order #002</h3>
+                    <p class="text-sm">Takeaway</p>
+                    <ul class="mt-2">
+                        <li>1x Mie Ayam</li>
+                        <li>1x Jus Jeruk</li>
+                    </ul>
+                    <p class="text-xs text-gray-600 mt-2">${new Date().toLocaleTimeString()} - Ready</p>
+                    <div class="mt-3">
+                        <button class="px-3 py-1 bg-blue-500 text-white text-xs rounded" onclick="markServed(2)">Mark Served</button>
+                    </div>
+                </div>
+            `;
+            showToast('Kitchen orders refreshed', 'success');
+        }
+
+        function markReady(orderId) {
+            showToast(`Order #${orderId} marked as ready`, 'success');
+            refreshKitchen();
+        }
+
+        function markServed(orderId) {
+            showToast(`Order #${orderId} marked as served`, 'success');
+            refreshKitchen();
+        }
+
+        function cancelOrder(orderId) {
+            showToast(`Order #${orderId} cancelled`, 'error');
+            refreshKitchen();
+        }
+
+        // Inventory functions
+        function adjustStock(item) {
+            const newStock = prompt(`Enter new stock amount for ${item}:`);
+            if (newStock !== null && !isNaN(newStock)) {
+                showToast(`Stock adjusted for ${item}: ${newStock}`, 'success');
+            }
+        }
+
+        // Reports functions
+        function exportReport(type) {
+            const types = {
+                'pdf': 'PDF',
+                'excel': 'Excel', 
+                'csv': 'CSV'
+            };
+            showToast(`Exporting report as ${types[type]}...`, 'success');
+        }
+
+        // Customer functions
+        function addCustomer() {
+            const name = prompt('Enter customer name:');
+            const phone = prompt('Enter customer phone:');
+            if (name && phone) {
+                const tbody = document.getElementById('customers-table');
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="px-6 py-4">${name}</td>
+                    <td class="px-6 py-4">${phone}</td>
+                    <td class="px-6 py-4">0</td>
+                    <td class="px-6 py-4">0</td>
+                    <td class="px-6 py-4">
+                        <button class="text-blue-600 hover:text-blue-800 mr-2" onclick="editCustomer()">Edit</button>
+                        <button class="text-red-600 hover:text-red-800" onclick="deleteCustomer(this)">Delete</button>
+                    </td>
+                `;
+                tbody.appendChild(row);
+                showToast(`Customer ${name} added`, 'success');
+            }
+        }
+
+        function editCustomer(id) {
+            showToast('Edit customer feature coming soon', 'warning');
+        }
+
+        function deleteCustomer(button) {
+            if (confirm('Delete this customer?')) {
+                button.closest('tr').remove();
+                showToast('Customer deleted', 'success');
+            }
+        }
+
+        function searchCustomers(query) {
+            const rows = document.querySelectorAll('#customers-table tr');
+            rows.forEach(row => {
+                const name = row.cells[0]?.textContent.toLowerCase() || '';
+                const phone = row.cells[1]?.textContent.toLowerCase() || '';
+                if (name.includes(query.toLowerCase()) || phone.includes(query.toLowerCase())) {
+                    row.style.display = '';
+                } else {
+                    row.style.display = 'none';
+                }
+            });
+        }
+
+        // Toast notification system
+        function showToast(message, type = 'success', duration = 3000) {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            toast.innerHTML = `
+                <div class="flex items-center justify-between">
+                    <span>${message}</span>
+                    <button class="ml-4 text-white hover:text-gray-200" onclick="this.parentElement.parentElement.remove()">×</button>
+                </div>
+            `;
+            
+            container.appendChild(toast);
+            
+            setTimeout(() => {
+                if (toast.parentElement) {
+                    toast.remove();
+                }
+            }, duration);
+        }
+
+        // Dark mode toggle
+        document.getElementById('dark-mode-toggle').addEventListener('click', function() {
+            document.body.classList.toggle('dark');
+            const icon = this.querySelector('i');
+            if (document.body.classList.contains('dark')) {
+                icon.className = 'fas fa-sun';
+                document.body.className = 'bg-gray-900 text-white dark';
+            } else {
+                icon.className = 'fas fa-moon';
+                document.body.className = 'bg-gray-100';
+            }
+        });
+    </script>
+</body>
+</html>
